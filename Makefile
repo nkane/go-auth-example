@@ -1,60 +1,36 @@
-# Simple Makefile for a Go project
+TEST_DATABASE_URL ?= postgres://goauth:goauth@localhost:5432/goauth?sslmode=disable
 
-# Build the application
-all: build
+.PHONY: help db-up db-down build run dev-client test test-db lint clean
+all: help
 
-build:
-	@echo "Building..."
-	
-	@go build -o main cmd/api/main.go
+db-up: ## Start Postgres in Docker and wait until it is ready
+	docker compose up -d --wait postgres
 
-# Run the application
-run:
-	@go run cmd/api/main.go
+db-down: ## Stop Postgres (data is kept in a volume)
+	docker compose down
 
-# Create DB container
-docker-run:
-	@if docker compose up 2>/dev/null; then \
-		: ; \
-	else \
-		echo "Falling back to Docker Compose V1"; \
-		docker-compose up; \
-	fi
+build: ## Build the API server to bin/api
+	go build -o bin/api ./cmd/api
 
-# Shutdown DB container
-docker-down:
-	@if docker compose down 2>/dev/null; then \
-		: ; \
-	else \
-		echo "Falling back to Docker Compose V1"; \
-		docker-compose down; \
-	fi
+run: ## Run the API server on :3000 (reads .env)
+	go run ./cmd/api
 
-# Test the application
-test:
-	@echo "Testing..."
-	@go test ./tests -v
+dev-client: ## Run the React client on :5173
+	cd client && npm install && npm run dev
 
-# Clean the binary
-clean:
-	@echo "Cleaning..."
-	@rm -f main
+test: ## Run unit tests (no database needed)
+	go test ./...
 
-# Live Reload
-watch:
-	@if command -v air > /dev/null; then \
-	    air; \
-	    echo "Watching...";\
-	else \
-	    read -p "Go's 'air' is not installed on your machine. Do you want to install it? [Y/n] " choice; \
-	    if [ "$$choice" != "n" ] && [ "$$choice" != "N" ]; then \
-	        go install github.com/cosmtrek/air@latest; \
-	        air; \
-	        echo "Watching...";\
-	    else \
-	        echo "You chose not to install air. Exiting..."; \
-	        exit 1; \
-	    fi; \
-	fi
+test-db: db-up ## Run all tests, including Postgres store tests
+	TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -count=1 ./...
 
-.PHONY: all build run test clean
+lint: ## gofmt, go vet and the client linter
+	test -z "$$(gofmt -l .)"
+	go vet ./...
+	cd client && npm run lint
+
+clean: ## Remove build output
+	rm -rf bin client/dist
+
+help: ## Display this help screen
+	@grep -h -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-11s\033[0m %s\n", $$1, $$2}'

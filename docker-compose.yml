@@ -1,16 +1,19 @@
-version: '3.8'
-
 services:
-  psql:
-    image: postgres:latest
+  postgres:
+    image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${DB_DATABASE}
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: goauth
+      POSTGRES_USER: goauth
+      POSTGRES_PASSWORD: goauth
     ports:
-      - "${DB_PORT}:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
-      - psql_volume:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goauth -d goauth"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
 volumes:
-  psql_volume:
+  pgdata:
